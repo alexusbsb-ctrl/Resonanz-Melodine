@@ -1,0 +1,33 @@
+name: Build Windows VST3
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Prepara o ambiente do compilador MSVC (Visual C++ x64).
+      # Usamos Ninja para não depender do nome/versão do gerador do Visual Studio.
+      - name: Setup MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure CMake
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3
+        run: cmake --build build --target ResonanzDeEsserII_VST3 --parallel 2
+
+      - name: Upload VST3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ResonanzDeEsserII-VST3-Windows-x64
+          path: build/ResonanzDeEsserII_artefacts/Release/VST3/
+          if-no-files-found: error
