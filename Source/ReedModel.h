@@ -2,6 +2,11 @@
 #include <cmath>
 #include <random>
 
+namespace reed_detail
+{
+    constexpr double kPi = 3.14159265358979323846;
+}
+
 // Modelo físico de palheta livre (free reed) acoplada a câmara de ar.
 // Palheta: oscilador massa-mola amortecido excitado pela diferença de pressão.
 // Fluxo de ar pela fenda (Bernoulli): u = w * h(x) * sqrt(2|dp|/rho) * sign(dp).
@@ -10,7 +15,7 @@ struct FreeReed
 {
     double fs = 48000, w0 = 0, zeta = 0.004, x = 0, v = 0, pc = 0, lastU = 0;
     double chamberC = 0.9;   // compliância/acoplamento da câmara
-    void setFreq (double f, double sr) { fs = sr; w0 = 2.0 * M_PI * f; }
+    void setFreq (double f, double sr) { fs = sr; w0 = 2.0 * reed_detail::kPi * f; }
     void reset() { x = v = pc = lastU = 0; }
     inline double tick (double pBellows)
     {
@@ -36,12 +41,12 @@ struct Biquad
     double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
     void bandpass (double f, double q, double fs)
     {
-        double w = 2*M_PI*f/fs, al = std::sin(w)/(2*q), c = std::cos(w), a0 = 1+al;
+        double w = 2*reed_detail::kPi*f/fs, al = std::sin(w)/(2*q), c = std::cos(w), a0 = 1+al;
         b0 = al/a0; b1 = 0; b2 = -al/a0; a1 = -2*c/a0; a2 = (1-al)/a0;
     }
     void lowpass (double f, double q, double fs)
     {
-        double w = 2*M_PI*f/fs, al = std::sin(w)/(2*q), c = std::cos(w), a0 = 1+al;
+        double w = 2*reed_detail::kPi*f/fs, al = std::sin(w)/(2*q), c = std::cos(w), a0 = 1+al;
         b0 = (1-c)/2/a0; b1 = (1-c)/a0; b2 = b0; a1 = -2*c/a0; a2 = (1-al)/a0;
     }
     inline double tick (double in)
