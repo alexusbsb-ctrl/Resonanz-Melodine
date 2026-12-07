@@ -1,33 +1,17 @@
 name: Build Windows VST3
-
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
-
+on: [push, pull_request, workflow_dispatch]
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # Prepara o ambiente do compilador MSVC (Visual C++ x64).
-      # Usamos Ninja para não depender do nome/versão do gerador do Visual Studio.
-      - name: Setup MSVC x64
-        uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - uses: actions/upload-artifact@v4
         with:
-          arch: x64
-
-      - name: Configure CMake
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build VST3
-        run: cmake --build build --target ResonanzDeEsserII_VST3 --parallel 2
-
-      - name: Upload VST3 artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ResonanzDeEsserII-VST3-Windows-x64
-          path: build/ResonanzDeEsserII_artefacts/Release/VST3/
-          if-no-files-found: error
+          name: ResonanzSanfona-Windows-x64
+          path: |
+            build/ResonanzSanfona_artefacts/Release/VST3/
+            build/ResonanzSanfona_artefacts/Release/Standalone/
