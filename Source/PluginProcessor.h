@@ -1,31 +1,16 @@
 #pragma once
-#include <JuceHeader.h>
-#include "ReedModel.h"
+#include <juce_audio_utils/juce_audio_utils.h>
+#include "dsp/Voice.h"
+#include "dsp/Bellows.h"
+#include "dsp/BodyResonator.h"
+#include "dsp/SafetyLimiter.h"
 
-struct SanfonaVoice
-{
-    int note = -1; bool active = false, releasing = false;
-    double env = 0, vel = 0;
-    FreeReed reeds[3]; // registro: 8' central, 8' desafinado (musette), 16' (fagote)
-    void start (int n, float v, double sr, float detuneCents)
-    {
-        note = n; vel = v; active = true; releasing = false;
-        double f = 440.0 * std::pow (2.0, (n - 69) / 12.0);
-        reeds[0].setFreq (f, sr);
-        reeds[1].setFreq (f * std::pow (2.0, detuneCents / 1200.0), sr);
-        reeds[2].setFreq (f * 0.5, sr);
-        for (auto& r : reeds) { r.reset(); r.x = 1e-6; }
-    }
-};
-
-class ResonanzSanfonaProcessor : public juce::AudioProcessor
-{
+class ResonanzSanfonaProcessor : public juce::AudioProcessor {
 public:
     ResonanzSanfonaProcessor();
     void prepareToPlay (double, int) override;
-    void releaseResources() override {}
-    bool isBusesLayoutSupported (const BusesLayout& l) const override
-    { return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(); }
+    void releaseResources() override { keyboardState.allNotesOff (0); }
+    bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -36,19 +21,19 @@ public:
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return "Forró"; }
+    const juce::String getProgramName (int) override { return {}; }
     void changeProgramName (int, const juce::String&) override {}
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
-
     juce::AudioProcessorValueTreeState apvts;
+    juce::MidiKeyboardState keyboardState; // teclado da tela + teclado do computador
 private:
-    static juce::AudioProcessorValueTreeState::ParameterLayout layout();
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void handleMidi (const juce::MidiMessage&);
     static constexpr int kVoices = 16;
-    SanfonaVoice voices[kVoices];
-    double sr = 48000, bellows = 0, bellowsTarget = 0.7, noiseLp = 0;
-    float expr = 1.0f;
-    Biquad body[4], tone[2];
-    juce::Random rng;
+    rs::Voice voices[kVoices];
+    rs::Bellows bellows; rs::BodyResonator body; rs::SafetyLimiter limiter;
+    float midiExpr = 1.0f, midiBreath = 1.0f, modWheel = 0.0f, sr = 44100;
+    juce::SmoothedValue<float> volume;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ResonanzSanfonaProcessor)
 };
