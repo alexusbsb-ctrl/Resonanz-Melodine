@@ -14,6 +14,9 @@ juce_add_plugin(ResonanzSanfona
     NEEDS_MIDI_INPUT TRUE
     VST3_CATEGORIES Instrument Synth
     COPY_PLUGIN_AFTER_BUILD FALSE)
+
+# Gera JuceHeader.h e configura os includes dos módulos JUCE para o target.
+juce_generate_juce_header(ResonanzSanfona)
 target_sources(ResonanzSanfona PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp)
 target_compile_definitions(ResonanzSanfona PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(ResonanzSanfona PRIVATE juce::juce_audio_utils juce::juce_dsp
