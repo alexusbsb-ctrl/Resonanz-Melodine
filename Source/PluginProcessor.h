@@ -1,29 +1,21 @@
 #pragma once
-#include "JuceHeader.h"
+#include <JuceHeader.h>
 #include "ReedModel.h"
 
-class SanfonaVoice : public juce::SynthesiserVoice
+struct SanfonaVoice
 {
-public:
-    explicit SanfonaVoice (juce::AudioProcessorValueTreeState& s) : apvts (s) {}
-    bool canPlaySound (juce::SynthesiserSound*) override { return true; }
-    void startNote (int note, float vel, juce::SynthesiserSound*, int) override;
-    void stopNote (float, bool allowTail) override;
-    void pitchWheelMoved (int) override {}
-    void controllerMoved (int, int) override {}
-    void renderNextBlock (juce::AudioBuffer<float>&, int start, int num) override;
-private:
-    juce::AudioProcessorValueTreeState& apvts;
-    FreeReed reeds[4]; // 16' (bandoneon), 8' central, 8' musette+, 4' piccolo
-    juce::ADSR env;
-    float velocity = 0;
-    double chamberZ1 = 0, chamberZ2 = 0, b0 = 0, a1 = 0, a2 = 0;
-};
-
-struct SanfonaSound : juce::SynthesiserSound
-{
-    bool appliesToNote (int) override { return true; }
-    bool appliesToChannel (int) override { return true; }
+    int note = -1; bool active = false, releasing = false;
+    double env = 0, vel = 0;
+    FreeReed reeds[3]; // registro: 8' central, 8' desafinado (musette), 16' (fagote)
+    void start (int n, float v, double sr, float detuneCents)
+    {
+        note = n; vel = v; active = true; releasing = false;
+        double f = 440.0 * std::pow (2.0, (n - 69) / 12.0);
+        reeds[0].setFreq (f, sr);
+        reeds[1].setFreq (f * std::pow (2.0, detuneCents / 1200.0), sr);
+        reeds[2].setFreq (f * 0.5, sr);
+        for (auto& r : reeds) { r.reset(); r.x = 1e-6; }
+    }
 };
 
 class ResonanzSanfonaProcessor : public juce::AudioProcessor
@@ -32,7 +24,8 @@ public:
     ResonanzSanfonaProcessor();
     void prepareToPlay (double, int) override;
     void releaseResources() override {}
-    bool isBusesLayoutSupported (const BusesLayout&) const override;
+    bool isBusesLayoutSupported (const BusesLayout& l) const override
+    { return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(); }
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -43,18 +36,19 @@ public:
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    const juce::String getProgramName (int) override { return "Forró"; }
     void changeProgramName (int, const juce::String&) override {}
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
     juce::AudioProcessorValueTreeState apvts;
-    juce::MidiKeyboardState keyboardState;
-    std::atomic<float> gainReductionDb { 0 };
 private:
-    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
-    juce::Synthesiser synth;
-    float dcX[2] {}, dcY[2] {}, limGain = 1.0f;
-    double sr = 44100;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ResonanzSanfonaProcessor)
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout();
+    void handleMidi (const juce::MidiMessage&);
+    static constexpr int kVoices = 16;
+    SanfonaVoice voices[kVoices];
+    double sr = 48000, bellows = 0, bellowsTarget = 0.7, noiseLp = 0;
+    float expr = 1.0f;
+    Biquad body[4], tone[2];
+    juce::Random rng;
 };

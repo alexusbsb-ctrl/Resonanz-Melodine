@@ -1,20 +1,20 @@
-# Resonanz Sanfona (VST3 - Windows)
+# Resonanz Sanfona (VST3 – Windows)
 
-Instrumento virtual de sanfona/acordeon com **physical modeling** de palhetas livres (JUCE 8, C++17).
+Instrumento virtual de sanfona (acordeão) por **modelagem física** de palhetas livres:
+cada nota simula palhetas reais (massa-mola amortecida) excitadas pela pressão do fole,
+com fluxo de ar não-linear (Bernoulli), câmara de palheta, radiação por derivada do fluxo,
+ressonâncias do corpo de madeira, ruído de turbulência e registros 8', 8' musette e 16'.
 
-## Recursos
-- Modelo fisico de palheta livre: oscilador massa-mola excitado pela pressao do fole (fluxo de Bernoulli), 4 palhetas por nota (16', 8', 8' musette, 4') e ressonador da camara.
-- Parametros: Fole, Musette (desafinacao), Registros, Camara, Tremolo do fole, Ataque, Release, Volume, Teto do Limiter.
-- Teclado na tela: mouse, teclado do PC (A W S E D F T G Y H U J K; Z/X mudam a oitava) e controlador MIDI.
-- Seguranca na saida do processBlock: `ScopedNoDenormals`, saneamento NaN/Inf, DC blocker, limiter de pico, soft clipper (tanh) e hard clip em ±1.0, flush de denormais.
-
-## Compilar no GitHub (somente Windows)
-1. Crie um repositorio e envie estes arquivos.
-2. A Action `Build Windows VST3` roda automaticamente (ou em Actions > Run workflow).
-3. Baixe o artefato `ResonanzSanfona-Windows-x64` e copie `Resonanz Sanfona.vst3` para `C:\Program Files\Common Files\VST3`.
+## Compilar no GitHub (Windows)
+1. Crie um repositório e envie estes arquivos.
+2. A Action **Build Windows VST3** roda sozinha (ou em Actions → Run workflow).
+3. Baixe o artefato `ResonanzSanfona-Windows-VST3` e copie `Resonanz Sanfona.vst3`
+   para `C:\Program Files\Common Files\VST3`.
 
 ## Compilar localmente
-```
-cmake -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release
-```
+Visual Studio 2022 + CMake 3.22:
+`cmake -B build -G "Visual Studio 17 2022" -A x64 && cmake --build build --config Release`
+
+## Controle
+- Teclado MIDI: notas. Velocidade = pressão inicial.
+- CC1 / CC2 / CC11: movimento do fole (expressão), essencial para realismo.

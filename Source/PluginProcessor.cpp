@@ -1,149 +1,102 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-static float P (juce::AudioProcessorValueTreeState& s, const char* id) { return s.getRawParameterValue (id)->load(); }
-
-void SanfonaVoice::startNote (int note, float vel, juce::SynthesiserSound*, int)
+using P = juce::AudioParameterFloat;
+juce::AudioProcessorValueTreeState::ParameterLayout ResonanzSanfonaProcessor::layout()
 {
-    const double fs = getSampleRate();
-    const double f = juce::MidiMessage::getMidiNoteInHertz (note);
-    const float det = P (apvts, "musette");
-    reeds[0].prepare (fs, f * 0.5, 0.0);
-    reeds[1].prepare (fs, f, 0.0);
-    reeds[2].prepare (fs, f, det);
-    reeds[3].prepare (fs, f * 2.0, -det * 0.3);
-    // ressonador da camara (cavidade do bloco de palhetas): passa-faixa 2a ordem
-    const double fc = juce::jlimit (200.0, fs * 0.4, 600.0 + 3000.0 * P (apvts, "tone") + f);
-    const double r = 0.97, th = 2.0 * juce::MathConstants<double>::pi * fc / fs;
-    a1 = -2.0 * r * std::cos (th); a2 = r * r; b0 = (1.0 - r);
-    chamberZ1 = chamberZ2 = 0;
-    velocity = vel;
-    env.setSampleRate (fs);
-    env.setParameters ({ P (apvts, "attack"), 0.1f, 1.0f, P (apvts, "release") });
-    env.noteOn();
-}
-
-void SanfonaVoice::stopNote (float, bool allowTail)
-{
-    if (allowTail) env.noteOff(); else { env.reset(); clearCurrentNote(); }
-}
-
-void SanfonaVoice::renderNextBlock (juce::AudioBuffer<float>& out, int start, int num)
-{
-    if (! isVoiceActive()) return;
-    const float bellows = P (apvts, "bellows");
-    const float mix[4] = { P (apvts, "reg16"), P (apvts, "reg8"), P (apvts, "reg8m"), P (apvts, "reg4") };
-    const float vib = P (apvts, "tremolo");
-    static thread_local double lfo = 0;
-    for (int i = 0; i < num; ++i)
-    {
-        const float e = env.getNextSample();
-        lfo += 5.5 / getSampleRate();
-        if (lfo > 1) lfo -= 1;
-        const double pressure = bellows * (0.4 + 0.6 * velocity) * e * (1.0 + vib * 0.15 * std::sin (6.2831853 * lfo));
-        double s = 0;
-        for (int r = 0; r < 4; ++r)
-            if (mix[r] > 0.001f) s += mix[r] * reeds[r].tick (pressure);
-        const double yb = b0 * s - a1 * chamberZ1 - a2 * chamberZ2;
-        chamberZ2 = chamberZ1; chamberZ1 = yb;
-        const float o = (float) (0.6 * s + 4.0 * yb) * 0.35f;
-        for (int c = 0; c < out.getNumChannels(); ++c) out.addSample (c, start + i, o);
-        if (! env.isActive()) { clearCurrentNote(); break; }
-    }
-}
-
-ResonanzSanfonaProcessor::ResonanzSanfonaProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "PARAMS", createLayout())
-{
-    for (int i = 0; i < 16; ++i) synth.addVoice (new SanfonaVoice (apvts));
-    synth.addSound (new SanfonaSound());
-}
-
-juce::AudioProcessorValueTreeState::ParameterLayout ResonanzSanfonaProcessor::createLayout()
-{
-    using F = juce::AudioParameterFloat;
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> p;
-    p.push_back (std::make_unique<F> (juce::ParameterID { "bellows", 1 }, "Fole (Pressao)", 0.0f, 1.0f, 0.7f));
-    p.push_back (std::make_unique<F> (juce::ParameterID { "musette", 1 }, "Musette (cents)", 0.0f, 40.0f, 14.0f));
-    p.push_back (std::make_unique<F> (juce::ParameterID { "reg16", 1 }, "Registro 16'", 0.0f, 1.0f, 0.3f));
-    p.push_back (std::make_unique<F> (juce::ParameterID { "reg8", 1 }, "Registro 8'", 0.0f, 1.0f, 1.0f));
-    p.push_back (std::make_unique<F> (juce::ParameterID { "reg8m", 1 }, "Registro 8' Musette", 0.0f, 1.0f, 0.7f));
-    p.push_back (std::make_unique<F> (juce::ParameterID { "reg4", 1 }, "Registro 4'", 0.0f, 1.0f, 0.2f));
-    p.push_back (std::make_unique<F> (juce::ParameterID { "tone", 1 }, "Camara (Tom)", 0.0f, 1.0f, 0.5f));
-    p.push_back (std::make_unique<F> (juce::ParameterID { "tremolo", 1 }, "Tremolo do Fole", 0.0f, 1.0f, 0.2f));
-    p.push_back (std::make_unique<F> (juce::ParameterID { "attack", 1 }, "Ataque (s)", 0.001f, 0.5f, 0.03f));
-    p.push_back (std::make_unique<F> (juce::ParameterID { "release", 1 }, "Release (s)", 0.01f, 2.0f, 0.15f));
-    p.push_back (std::make_unique<F> (juce::ParameterID { "gain", 1 }, "Volume (dB)", -36.0f, 6.0f, -6.0f));
-    p.push_back (std::make_unique<F> (juce::ParameterID { "ceiling", 1 }, "Limiter Teto (dB)", -12.0f, 0.0f, -0.3f));
+    p.push_back (std::make_unique<P> ("bellows", "Fole (Pressao)", 0.0f, 1.0f, 0.7f));
+    p.push_back (std::make_unique<P> ("musette", "Musette (cents)", 0.0f, 30.0f, 12.0f));
+    p.push_back (std::make_unique<P> ("reed8", "Palheta 8'", 0.0f, 1.0f, 1.0f));
+    p.push_back (std::make_unique<P> ("reed8b", "Palheta 8' Tremolo", 0.0f, 1.0f, 0.8f));
+    p.push_back (std::make_unique<P> ("reed16", "Palheta 16' Fagote", 0.0f, 1.0f, 0.4f));
+    p.push_back (std::make_unique<P> ("body", "Ressonancia Corpo", 0.0f, 1.0f, 0.6f));
+    p.push_back (std::make_unique<P> ("air", "Ruido de Ar", 0.0f, 1.0f, 0.25f));
+    p.push_back (std::make_unique<P> ("bright", "Brilho", 0.0f, 1.0f, 0.6f));
+    p.push_back (std::make_unique<P> ("gain", "Volume", 0.0f, 1.0f, 0.7f));
     return { p.begin(), p.end() };
 }
 
+ResonanzSanfonaProcessor::ResonanzSanfonaProcessor()
+  : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    apvts (*this, nullptr, "PARAMS", layout()) {}
+
 void ResonanzSanfonaProcessor::prepareToPlay (double s, int)
 {
-    sr = s; synth.setCurrentPlaybackSampleRate (s);
-    limGain = 1.0f; for (int c = 0; c < 2; ++c) dcX[c] = dcY[c] = 0;
+    sr = s;
+    // Modos de ressonância do gabinete de madeira e das caixas de palhetas
+    const double f[4] = { 280, 650, 1450, 3100 }, q[4] = { 2.5, 3.0, 3.5, 2.0 };
+    for (int i = 0; i < 4; ++i) body[i].bandpass (f[i], q[i], sr);
+    for (auto& v : voices) v.active = false;
 }
 
-bool ResonanzSanfonaProcessor::isBusesLayoutSupported (const BusesLayout& l) const
+void ResonanzSanfonaProcessor::handleMidi (const juce::MidiMessage& m)
 {
-    const auto o = l.getMainOutputChannelSet();
-    return o == juce::AudioChannelSet::stereo() || o == juce::AudioChannelSet::mono();
-}
-
-void ResonanzSanfonaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
-{
-    juce::ScopedNoDenormals noDenormals; // FTZ/DAZ
-    const int n = buffer.getNumSamples();
-    buffer.clear();
-    keyboardState.processNextMidiBuffer (midi, 0, n, true);
-    synth.renderNextBlock (buffer, midi, 0, n);
-
-    const float gain = juce::Decibels::decibelsToGain (P (apvts, "gain"));
-    const float ceiling = juce::Decibels::decibelsToGain (P (apvts, "ceiling"));
-    const float rel = std::exp (-1.0f / (0.08f * (float) sr));
-    float minG = 1.0f;
-    const int nc = juce::jmin (2, buffer.getNumChannels());
-    for (int i = 0; i < n; ++i)
+    if (m.isNoteOn())
     {
-        float peak = 0;
-        float x[2] {};
-        for (int c = 0; c < nc; ++c)
-        {
-            float v = buffer.getSample (c, i);
-            if (! std::isfinite (v)) v = 0.0f;                  // protecao NaN/Inf
-            const float y = v - dcX[c] + 0.995f * dcY[c];       // DC blocker
-            dcX[c] = v; dcY[c] = std::isfinite (y) ? y : 0.0f;
-            x[c] = dcY[c] * gain;
-            peak = juce::jmax (peak, std::abs (x[c]));
-        }
-        // limiter de pico (ataque instantaneo, release suave)
-        const float target = peak > ceiling ? ceiling / peak : 1.0f;
-        limGain = target < limGain ? target : target + rel * (limGain - target);
-        minG = juce::jmin (minG, limGain);
-        for (int c = 0; c < nc; ++c)
-        {
-            float v = x[c] * limGain;
-            v = ceiling * std::tanh (v / ceiling);              // soft clipper de seguranca
-            v = juce::jlimit (-1.0f, 1.0f, v);                  // hard clip final
-            if (! std::isfinite (v) || std::abs (v) < 1.0e-15f) v = 0.0f; // denormal/NaN
-            buffer.setSample (c, i, v);
-        }
+        SanfonaVoice* t = nullptr;
+        for (auto& v : voices) if (! v.active) { t = &v; break; }
+        if (! t) { t = &voices[0]; for (auto& v : voices) if (v.env < t->env) t = &v; }
+        t->start (m.getNoteNumber(), m.getFloatVelocity(), sr, apvts.getRawParameterValue ("musette")->load());
     }
-    if (! std::isfinite (limGain)) limGain = 1.0f;
-    for (int c = 0; c < 2; ++c) { if (std::abs (dcY[c]) < 1e-15f) dcY[c] = 0; if (std::abs (dcX[c]) < 1e-15f) dcX[c] = 0; }
-    gainReductionDb = juce::Decibels::gainToDecibels (minG);
+    else if (m.isNoteOff())
+        for (auto& v : voices) if (v.active && v.note == m.getNoteNumber()) v.releasing = true;
+    else if (m.isController() && (m.getControllerNumber() == 11 || m.getControllerNumber() == 1 || m.getControllerNumber() == 2))
+        expr = m.getControllerValue() / 127.0f;   // CC1/CC2/CC11 = movimento do fole
+    else if (m.isAllNotesOff() || m.isAllSoundOff())
+        for (auto& v : voices) v.releasing = true;
 }
 
-juce::AudioProcessorEditor* ResonanzSanfonaProcessor::createEditor() { return new ResonanzSanfonaEditor (*this); }
+void ResonanzSanfonaProcessor::processBlock (juce::AudioBuffer<float>& buf, juce::MidiBuffer& midi)
+{
+    juce::ScopedNoDenormals nd;
+    buf.clear();
+    auto g = [this](const char* id){ return (double) apvts.getRawParameterValue (id)->load(); };
+    const double mix[3] = { g("reed8"), g("reed8b"), g("reed16") };
+    const double bodyAmt = g("body"), air = g("air"), gain = g("gain");
+    tone[0].lowpass (1500 + g("bright") * 9000, 0.7, sr);
+    bellowsTarget = g("bellows") * expr;
+    const double atk = 1.0 - std::exp (-1.0 / (0.008 * sr)), rel = 1.0 - std::exp (-1.0 / (0.06 * sr));
+    const double bSm = 1.0 - std::exp (-1.0 / (0.03 * sr));
+
+    auto* L = buf.getWritePointer (0); auto* R = buf.getWritePointer (1);
+    auto it = midi.cbegin();
+    for (int n = 0; n < buf.getNumSamples(); ++n)
+    {
+        for (; it != midi.cend() && (*it).samplePosition <= n; ++it) handleMidi ((*it).getMessage());
+        bellows += (bellowsTarget - bellows) * bSm;
+        // turbulência do ar no fole/válvulas
+        double wn = rng.nextDouble() * 2.0 - 1.0;
+        noiseLp += (wn - noiseLp) * 0.15;
+        double turb = noiseLp * 0.04;
+        double dry = 0, airOut = 0;
+        for (auto& v : voices)
+        {
+            if (! v.active) continue;
+            // válvula (pallet) abre/fecha suavemente
+            double tgt = v.releasing ? 0.0 : 1.0;
+            v.env += (tgt - v.env) * (v.releasing ? rel : atk);
+            if (v.releasing && v.env < 1e-4) { v.active = false; continue; }
+            double p = (bellows * (0.6 + 0.4 * v.vel) + turb) * v.env;
+            double s = 0;
+            for (int r = 0; r < 3; ++r) if (mix[r] > 0.001) s += v.reeds[r].tick (p) * mix[r];
+            dry += s;
+            airOut += wn * p * 0.02;
+        }
+        double b = 0;
+        for (auto& f : body) b += f.tick (dry);
+        double y = tone[0].tick (dry * (1.0 - bodyAmt * 0.5) + b * bodyAmt * 1.5) + airOut * air;
+        y = std::tanh (y * gain * 0.8);
+        // pequena diferença estéreo: lado do teclado vs. lado dos baixos
+        L[n] = (float) y;
+        R[n] = (float) (y * 0.92 + b * bodyAmt * 0.05);
+    }
+}
 
 void ResonanzSanfonaProcessor::getStateInformation (juce::MemoryBlock& d)
-{
-    if (auto xml = apvts.copyState().createXml()) copyXmlToBinary (*xml, d);
-}
-void ResonanzSanfonaProcessor::setStateInformation (const void* d, int s)
-{
-    if (auto xml = getXmlFromBinary (d, s)) apvts.replaceState (juce::ValueTree::fromXml (*xml));
-}
+{ if (auto x = apvts.copyState().createXml()) copyXmlToBinary (*x, d); }
+void ResonanzSanfonaProcessor::setStateInformation (const void* data, int size)
+{ if (auto x = getXmlFromBinary (data, size)) apvts.replaceState (juce::ValueTree::fromXml (*x)); }
 
+juce::AudioProcessorEditor* ResonanzSanfonaProcessor::createEditor() { return new ResonanzSanfonaEditor (*this); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new ResonanzSanfonaProcessor(); }

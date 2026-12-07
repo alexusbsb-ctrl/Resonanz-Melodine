@@ -1,33 +1,49 @@
 #pragma once
-#define _USE_MATH_DEFINES
 #include <cmath>
-#include <algorithm>
-// Modelo fisico de palheta livre (free reed) de sanfona.
-// Palheta = oscilador massa-mola com amortecimento; o fluxo de ar do fole
-// injeta energia (amortecimento negativo dependente da pressao, Bernoulli),
-// saturando de forma nao-linear. O som irradiado e o fluxo volumetrico
-// u = A(y) * sqrt(p), com area de abertura dependente do deslocamento.
+#include <random>
+
+// Modelo físico de palheta livre (free reed) acoplada a câmara de ar.
+// Palheta: oscilador massa-mola amortecido excitado pela diferença de pressão.
+// Fluxo de ar pela fenda (Bernoulli): u = w * h(x) * sqrt(2|dp|/rho) * sign(dp).
+// Som radiado ~ derivada do fluxo (monopolo), filtrado pela câmara.
 struct FreeReed
 {
-    double y = 0, v = 0, w = 0, zeta = 0.002, k = 1.0 / 44100.0;
-    void prepare (double fs, double freq, double detuneCents)
+    double fs = 48000, w0 = 0, zeta = 0.004, x = 0, v = 0, pc = 0, lastU = 0;
+    double chamberC = 0.9;   // compliância/acoplamento da câmara
+    void setFreq (double f, double sr) { fs = sr; w0 = 2.0 * M_PI * f; }
+    void reset() { x = v = pc = lastU = 0; }
+    inline double tick (double pBellows)
     {
-        k = 1.0 / (fs * 2.0); // 2 sub-passos por amostra
-        w = 2.0 * 3.14159265358979323846 * freq * std::pow (2.0, detuneCents / 1200.0);
-        y = 1e-3; v = 0;
+        const double dt = 1.0 / fs;
+        double dp = pBellows - pc;                        // queda de pressão na palheta
+        double force = dp * 0.6;                          // pressão -> força normalizada
+        double a = force - 2.0 * zeta * w0 * v - w0 * w0 * x;
+        v += a * dt; x += v * dt;                         // Euler simplético (estável)
+        // limite físico: a palheta bate/atravessa a fenda (não-linearidade suave)
+        double xn = x * w0 * w0 * 0.08;
+        double gap = 0.02 + std::fabs (std::tanh (xn));   // abertura efetiva da fenda
+        if (x * w0 * w0 * 0.08 < -0.0) gap *= 0.85;       // assimetria do deslocamento
+        double u = gap * std::sqrt (std::fabs (dp) + 1e-9) * (dp >= 0 ? 1.0 : -1.0);
+        pc += (u - pc * 0.02) * chamberC * dt * 2000.0;   // câmara da palheta (integrador com perda)
+        double out = (u - lastU) * fs * 0.0005;           // radiação ~ du/dt
+        lastU = u;
+        return out;
     }
-    float tick (double pressure)
+};
+
+struct Biquad
+{
+    double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
+    void bandpass (double f, double q, double fs)
     {
-        double u = 0;
-        for (int s = 0; s < 2; ++s)
-        {
-            const double mu = 2.0 * zeta * w - 0.06 * w * pressure * (1.0 - y * y * 4.0);
-            v += k * (-w * w * y - mu * v);   // Euler semi-implicito (simpletico)
-            y += k * v;
-            y = std::clamp (y, -1.0, 1.0);
-            const double area = 0.02 + std::abs (y);           // fenda da palheta
-            u += area * std::sqrt (std::max (0.0, pressure)) * (y >= 0 ? 1.0 : -0.6);
-        }
-        return (float) (u * 0.5);
+        double w = 2*M_PI*f/fs, al = std::sin(w)/(2*q), c = std::cos(w), a0 = 1+al;
+        b0 = al/a0; b1 = 0; b2 = -al/a0; a1 = -2*c/a0; a2 = (1-al)/a0;
     }
+    void lowpass (double f, double q, double fs)
+    {
+        double w = 2*M_PI*f/fs, al = std::sin(w)/(2*q), c = std::cos(w), a0 = 1+al;
+        b0 = (1-c)/2/a0; b1 = (1-c)/a0; b2 = b0; a1 = -2*c/a0; a2 = (1-al)/a0;
+    }
+    inline double tick (double in)
+    { double y = b0*in + z1; z1 = b1*in - a1*y + z2; z2 = b2*in - a2*y; return y; }
 };

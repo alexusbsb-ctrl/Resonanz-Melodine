@@ -5,15 +5,13 @@ include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.4 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(JUCE)
 juce_add_plugin(ResonanzSanfona
-    COMPANY_NAME "Resonanz"
-    PRODUCT_NAME "Resonanz Sanfona"
+    COMPANY_NAME "Resonanz Audio"
     PLUGIN_MANUFACTURER_CODE Rsnz
     PLUGIN_CODE RsSf
     FORMATS VST3 Standalone
+    PRODUCT_NAME "Resonanz Sanfona"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
-    NEEDS_MIDI_OUTPUT FALSE
-    IS_MIDI_EFFECT FALSE
     VST3_CATEGORIES Instrument Synth
     COPY_PLUGIN_AFTER_BUILD FALSE)
 target_sources(ResonanzSanfona PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp)
