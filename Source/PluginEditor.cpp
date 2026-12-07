@@ -71,7 +71,7 @@ void ResonanzSanfonaEditor::paint (juce::Graphics& g) {
     g.setFont (juce::FontOptions (28.0f, juce::Font::bold));
     g.drawText ("Resonanz Sanfona", 20, 14, 400, 40, juce::Justification::left);
     g.setFont (juce::FontOptions (13.0f));
-    g.drawText ("Physical Modeling Accordion  -  v1.1 (com teclado)", 20, 44, 400, 20, juce::Justification::left);
+    g.drawText ("Physical Modeling Accordion  -  v1.2 (som corrigido)", 20, 44, 400, 20, juce::Justification::left);
 }
 
 void ResonanzSanfonaEditor::resized() {
