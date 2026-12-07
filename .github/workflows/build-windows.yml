@@ -1,44 +1,19 @@
 name: Build Windows VST3
-
 on:
   push:
   pull_request:
   workflow_dispatch:
-
 jobs:
   build:
-    runs-on: windows-latest
-
+    runs-on: windows-2022
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # Inicializa o ambiente MSVC x64 instalado no runner do GitHub.
-      - name: Set up MSVC
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-
-      - name: Verify build tools
-        shell: pwsh
-        run: |
-          cmake --version
-          ninja --version
-          cl
-
-      # Ninja evita depender de uma versão específica do gerador
-      # "Visual Studio 17 2022", que pode não existir no runner.
+      - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
       - name: Build
-        run: cmake --build build --parallel
-
-      - name: Upload VST3 and Standalone
+        run: cmake --build build --config Release --parallel
+      - name: Upload VST3
         uses: actions/upload-artifact@v4
         with:
-          name: ResonanzSanfona-Windows-VST3
-          if-no-files-found: error
-          path: |
-            build/ResonanzSanfona_artefacts/Release/VST3/
-            build/ResonanzSanfona_artefacts/Release/Standalone/
+          name: ResonanzSanfona-VST3-Windows-x64
+          path: build/ResonanzSanfona_artefacts/Release/VST3/Resonanz Sanfona.vst3
