@@ -46,7 +46,7 @@ public:
         if (reg.h)   s += 0.8f * reeds[3].process (p);
         if (reg.r4)  s += 0.6f * reeds[4].process (p);
         s = s * 0.7f + 0.3f * chamber.process (s);
-        float out = sanitize (s * 0.9f);
+        float out = sanitize (s * 0.6f);
         if (! std::isfinite (out)) { kill(); return 0; }
         return out;
     }

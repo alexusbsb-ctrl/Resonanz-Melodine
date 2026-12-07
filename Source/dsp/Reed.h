@@ -13,7 +13,7 @@ public:
         const float dt = 1.0f / sr;
         // amortecimento negativo proporcional a pressao (excitacao), limitado por termo cubico
         const float drive = 0.06f * pressure - 0.004f;
-        const float acc = -w * w * x + w * (drive * 2.0f * (1.0f - 6.0f * x * x)) * v / (1.0f + std::fabs (v / (w + 1.0f)));
+        const float acc = -w * w * x + w * (drive * 2.0f * (1.0f - 1.6f * x * x)) * v / (1.0f + std::fabs (v / (w + 1.0f)));
         v = sanitize (v + acc * dt);
         x = sanitize (x + v * dt);
         if (x > 1.2f) { x = 1.2f; v *= -0.3f; } else if (x < -1.2f) { x = -1.2f; v *= -0.3f; }
