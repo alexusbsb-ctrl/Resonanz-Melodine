@@ -14,4 +14,4 @@ Afinador de voz em tempo real estilo Graillon, com estágio de *physical modelin
 3. Baixe o artefato `ResonanzMelodine-VST3-Windows` e copie `Resonanz Melodine.vst3` para `C:\Program Files\Common Files\VST3`.
 
 ## Compilar localmente
-`cmake -B build -G "Visual Studio 17 2022" -A x64 && cmake --build build --config Release`
+`cmake -B build -A x64 && cmake --build build --config Release`
